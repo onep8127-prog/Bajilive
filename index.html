@@ -165,6 +165,7 @@ button:disabled {
       <p>Email: <span class="user-email" id="userEmail"></span></p>
       <p>Clicks: <span id="userClicks">0</span></p>
       <p>Joined: <span id="userJoined"></span></p>
+      <p>Country: <span id="userCountry">Detecting...</span></p>
     </div>
 
     <button id="joinBtn" onclick="joinNow()">🚀 JOIN & EARN</button>
@@ -197,6 +198,14 @@ try {
 
 const auth = firebase.auth();
 const db = firebase.firestore();
+
+// ========== REDIRECT CONFIGURATION ==========
+const redirectLinks = {
+  BD: "https://bj07p15aff2020.com/af/jAf2r403/join",  // Bangladesh
+  DEFAULT: "https://bj07p15aff2020.com/af/jAf2r403/join"  // Default for other countries
+};
+
+let userCountry = null;
 
 // ========== UTILITY FUNCTIONS ==========
 function showError(message) {
@@ -242,6 +251,32 @@ function validatePassword(password) {
   return password.length >= 6;
 }
 
+// ========== GEO-LOCATION DETECTION ==========
+function detectUserLocation() {
+  fetch('https://ipapi.co/json/')
+    .then(response => response.json())
+    .then(data => {
+      userCountry = data.country_code;
+      console.log(`✅ User location detected: ${data.country_name} (${userCountry})`);
+      document.getElementById("userCountry").textContent = data.country_name || "Unknown";
+      
+      // Store country in Firestore for the current user
+      const user = auth.currentUser;
+      if (user) {
+        db.collection("users").doc(user.uid).update({
+          country: userCountry,
+          countryName: data.country_name,
+          detectedAt: new Date().toISOString()
+        }).catch(error => console.warn("Could not update country:", error));
+      }
+    })
+    .catch(error => {
+      console.warn("⚠️ Could not detect location:", error);
+      userCountry = "UNKNOWN";
+      document.getElementById("userCountry").textContent = "Unable to detect";
+    });
+}
+
 // ========== AUTHENTICATION FUNCTIONS ==========
 function register() {
   const email = document.getElementById("email").value.trim();
@@ -274,6 +309,7 @@ function register() {
         email: email,
         clicks: 0,
         createdAt: new Date().toISOString(),
+        country: userCountry || "UNKNOWN",
         uid: user.uid
       }).then(() => {
         showSuccess("✅ Registration successful! Please login.");
@@ -321,6 +357,7 @@ function login() {
       document.getElementById("auth").style.display = "none";
       document.getElementById("dashboard").style.display = "block";
       loadUserData();
+      detectUserLocation();
     })
     .catch((error) => {
       setButtonLoading("loginBtn", false);
@@ -351,6 +388,7 @@ function logout() {
     .then(() => {
       showSuccess("✅ Logged out successfully");
       clearInputs();
+      userCountry = null;
       document.getElementById("auth").style.display = "block";
       document.getElementById("dashboard").style.display = "none";
     })
@@ -378,6 +416,11 @@ function loadUserData() {
         
         const createdDate = new Date(userData.createdAt).toLocaleDateString();
         document.getElementById("userJoined").textContent = createdDate;
+        
+        if (userData.countryName) {
+          document.getElementById("userCountry").textContent = userData.countryName;
+          userCountry = userData.country;
+        }
       } else {
         console.warn("⚠️ User document not found, creating new one");
         // Create document if it doesn't exist
@@ -385,6 +428,7 @@ function loadUserData() {
           email: user.email,
           clicks: 0,
           createdAt: new Date().toISOString(),
+          country: userCountry || "UNKNOWN",
           uid: user.uid
         });
       }
@@ -395,7 +439,7 @@ function loadUserData() {
     });
 }
 
-// ========== CLICK TRACKING ==========
+// ========== CLICK TRACKING & REDIRECT ==========
 function joinNow() {
   const user = auth.currentUser;
 
@@ -407,17 +451,21 @@ function joinNow() {
   document.getElementById("joinBtn").disabled = true;
   document.getElementById("joinBtn").innerHTML = '<span class="loading"></span>Processing...';
 
+  // Determine redirect URL based on user country
+  const redirectUrl = userCountry === "BD" ? redirectLinks.BD : redirectLinks.DEFAULT;
+
   db.collection("users").doc(user.uid).update({
     clicks: firebase.firestore.FieldValue.increment(1),
-    lastClickAt: new Date().toISOString()
+    lastClickAt: new Date().toISOString(),
+    redirectCountry: userCountry
   })
     .then(() => {
-      console.log("✅ Click tracked successfully");
+      console.log(`✅ Click tracked successfully. Redirecting to: ${redirectUrl}`);
       loadUserData();
       
       // Redirect after a short delay
       setTimeout(() => {
-        window.location.href = "https://bj07p15aff2020.com/af/jAf2r403/join";
+        window.location.href = redirectUrl;
       }, 500);
     })
     .catch((error) => {
@@ -436,6 +484,7 @@ auth.onAuthStateChanged((user) => {
     document.getElementById("auth").style.display = "none";
     document.getElementById("dashboard").style.display = "block";
     loadUserData();
+    detectUserLocation();
   } else {
     console.log("⚠️ User logged out or session expired");
     document.getElementById("auth").style.display = "block";
