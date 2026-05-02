@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BAJI App</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body { 
+  background: #0d0d0d; 
+  color: white; 
+  font-family: Arial, sans-serif; 
+  text-align: center;
+  padding: 20px;
+}
+
+.container {
+  max-width: 400px;
+  margin: 50px auto;
+  background: #1a1a1a;
+  padding: 30px;
+  border-radius: 10px;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+}
+
+h2 { margin-bottom: 30px; font-size: 28px; }
+
+input { 
+  padding: 12px; 
+  margin: 10px 0; 
+  width: 100%; 
+  border: 2px solid #444;
+  border-radius: 5px;
+  background: #2a2a2a;
+  color: white;
+  font-size: 14px;
+}
+
+input:focus {
+  outline: none;
+  border-color: gold;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+}
+
+button { 
+  padding: 12px 20px; 
+  background: gold; 
+  color: #0d0d0d;
+  border: none; 
+  border-radius: 5px;
+  margin: 10px 5px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.3s;
+  font-size: 14px;
+}
+
+button:hover {
+  background: #ffd700;
+  transform: scale(1.05);
+}
+
+button:disabled {
+  background: #999;
+  cursor: not-allowed;
+  transform: scale(1);
+}
+
+.error {
+  background: #ff4444;
+  color: white;
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 5px;
+  display: none;
+  font-size: 14px;
+}
+
+.success {
+  background: #44ff44;
+  color: #0d0d0d;
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 5px;
+  display: none;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.loading {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #f3f3f3;
+  border-top: 2px solid gold;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-right: 5px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.button-group {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+#auth { display: block; }
+#dashboard { display: none; }
+
+.user-info {
+  background: #2a2a2a;
+  padding: 15px;
+  border-radius: 5px;
+  margin: 20px 0;
+  text-align: left;
+}
+
+.user-info p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.user-email {
+  color: gold;
+  font-weight: bold;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+  <h2>🔥 BAJI APP 🔥</h2>
+
+  <div id="errorMessage" class="error"></div>
+  <div id="successMessage" class="success"></div>
+
+  <div id="auth">
+    <input type="email" id="email" placeholder="Email" required><br>
+    <input type="password" id="password" placeholder="Password (min 6 characters)" required><br>
+
+    <div class="button-group">
+      <button id="registerBtn" onclick="register()">Register</button>
+      <button id="loginBtn" onclick="login()">Login</button>
+    </div>
+  </div>
+
+  <div id="dashboard" style="display:none;">
+    <h3>Welcome to BAJI! 🎉</h3>
+    
+    <div class="user-info">
+      <p>Email: <span class="user-email" id="userEmail"></span></p>
+      <p>Clicks: <span id="userClicks">0</span></p>
+      <p>Joined: <span id="userJoined"></span></p>
+    </div>
+
+    <button id="joinBtn" onclick="joinNow()">🚀 JOIN & EARN</button>
+    
+    <div class="button-group" style="margin-top: 20px;">
+      <button id="logoutBtn" onclick="logout()" style="background: #ff6b6b;">Logout</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== FIREBASE CONFIGURATION ==========
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+// Initialize Firebase
+try {
+  firebase.initializeApp(firebaseConfig);
+  console.log("✅ Firebase initialized successfully");
+} catch (error) {
+  console.error("❌ Firebase initialization error:", error);
+  showError("Firebase configuration error. Please contact support.");
+}
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// ========== UTILITY FUNCTIONS ==========
+function showError(message) {
+  const errorDiv = document.getElementById("errorMessage");
+  errorDiv.textContent = message;
+  errorDiv.style.display = "block";
+  setTimeout(() => {
+    errorDiv.style.display = "none";
+  }, 5000);
+}
+
+function showSuccess(message) {
+  const successDiv = document.getElementById("successMessage");
+  successDiv.textContent = message;
+  successDiv.style.display = "block";
+  setTimeout(() => {
+    successDiv.style.display = "none";
+  }, 3000);
+}
+
+function setButtonLoading(buttonId, isLoading) {
+  const button = document.getElementById(buttonId);
+  if (isLoading) {
+    button.disabled = true;
+    button.innerHTML = '<span class="loading"></span>Processing...';
+  } else {
+    button.disabled = false;
+    button.textContent = buttonId === "registerBtn" ? "Register" : "Login";
+  }
+}
+
+function clearInputs() {
+  document.getElementById("email").value = "";
+  document.getElementById("password").value = "";
+}
+
+function validateEmail(email) {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+}
+
+function validatePassword(password) {
+  return password.length >= 6;
+}
+
+// ========== AUTHENTICATION FUNCTIONS ==========
+function register() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  // Validation
+  if (!email || !password) {
+    showError("❌ Please fill in all fields");
+    return;
+  }
+
+  if (!validateEmail(email)) {
+    showError("❌ Please enter a valid email address");
+    return;
+  }
+
+  if (!validatePassword(password)) {
+    showError("❌ Password must be at least 6 characters");
+    return;
+  }
+
+  setButtonLoading("registerBtn", true);
+
+  auth.createUserWithEmailAndPassword(email, password)
+    .then((userCredential) => {
+      const user = userCredential.user;
+      
+      // Create user document in Firestore
+      return db.collection("users").doc(user.uid).set({
+        email: email,
+        clicks: 0,
+        createdAt: new Date().toISOString(),
+        uid: user.uid
+      }).then(() => {
+        showSuccess("✅ Registration successful! Please login.");
+        clearInputs();
+        setButtonLoading("registerBtn", false);
+      });
+    })
+    .catch((error) => {
+      setButtonLoading("registerBtn", false);
+      
+      // Handle specific Firebase errors
+      switch(error.code) {
+        case "auth/email-already-in-use":
+          showError("❌ Email already registered");
+          break;
+        case "auth/weak-password":
+          showError("❌ Password is too weak");
+          break;
+        case "auth/invalid-email":
+          showError("❌ Invalid email format");
+          break;
+        default:
+          showError(`❌ Registration error: ${error.message}`);
+      }
+      console.error("Register error:", error);
+    });
+}
+
+function login() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  // Validation
+  if (!email || !password) {
+    showError("❌ Please fill in all fields");
+    return;
+  }
+
+  setButtonLoading("loginBtn", true);
+
+  auth.signInWithEmailAndPassword(email, password)
+    .then(() => {
+      showSuccess("✅ Login successful!");
+      clearInputs();
+      document.getElementById("auth").style.display = "none";
+      document.getElementById("dashboard").style.display = "block";
+      loadUserData();
+    })
+    .catch((error) => {
+      setButtonLoading("loginBtn", false);
+      
+      // Handle specific Firebase errors
+      switch(error.code) {
+        case "auth/user-not-found":
+          showError("❌ User not found");
+          break;
+        case "auth/wrong-password":
+          showError("❌ Invalid password");
+          break;
+        case "auth/invalid-email":
+          showError("❌ Invalid email format");
+          break;
+        case "auth/too-many-requests":
+          showError("❌ Too many login attempts. Try again later.");
+          break;
+        default:
+          showError(`❌ Login error: ${error.message}`);
+      }
+      console.error("Login error:", error);
+    });
+}
+
+function logout() {
+  auth.signOut()
+    .then(() => {
+      showSuccess("✅ Logged out successfully");
+      clearInputs();
+      document.getElementById("auth").style.display = "block";
+      document.getElementById("dashboard").style.display = "none";
+    })
+    .catch((error) => {
+      showError(`❌ Logout error: ${error.message}`);
+      console.error("Logout error:", error);
+    });
+}
+
+// ========== USER DATA FUNCTIONS ==========
+function loadUserData() {
+  const user = auth.currentUser;
+  
+  if (!user) {
+    showError("❌ User session expired");
+    return;
+  }
+
+  db.collection("users").doc(user.uid).get()
+    .then((doc) => {
+      if (doc.exists) {
+        const userData = doc.data();
+        document.getElementById("userEmail").textContent = userData.email || user.email;
+        document.getElementById("userClicks").textContent = userData.clicks || 0;
+        
+        const createdDate = new Date(userData.createdAt).toLocaleDateString();
+        document.getElementById("userJoined").textContent = createdDate;
+      } else {
+        console.warn("⚠️ User document not found, creating new one");
+        // Create document if it doesn't exist
+        db.collection("users").doc(user.uid).set({
+          email: user.email,
+          clicks: 0,
+          createdAt: new Date().toISOString(),
+          uid: user.uid
+        });
+      }
+    })
+    .catch((error) => {
+      console.error("❌ Error loading user data:", error);
+      showError("Error loading user data");
+    });
+}
+
+// ========== CLICK TRACKING ==========
+function joinNow() {
+  const user = auth.currentUser;
+
+  if (!user) {
+    showError("❌ Please login first");
+    return;
+  }
+
+  document.getElementById("joinBtn").disabled = true;
+  document.getElementById("joinBtn").innerHTML = '<span class="loading"></span>Processing...';
+
+  db.collection("users").doc(user.uid).update({
+    clicks: firebase.firestore.FieldValue.increment(1),
+    lastClickAt: new Date().toISOString()
+  })
+    .then(() => {
+      console.log("✅ Click tracked successfully");
+      loadUserData();
+      
+      // Redirect after a short delay
+      setTimeout(() => {
+        window.location.href = "https://bj07p15aff2020.com/af/jAf2r403/join";
+      }, 500);
+    })
+    .catch((error) => {
+      document.getElementById("joinBtn").disabled = false;
+      document.getElementById("joinBtn").textContent = "🚀 JOIN & EARN";
+      
+      console.error("❌ Error updating clicks:", error);
+      showError(`❌ Error: ${error.message}`);
+    });
+}
+
+// ========== SESSION PERSISTENCE ==========
+auth.onAuthStateChanged((user) => {
+  if (user) {
+    console.log("✅ User logged in:", user.email);
+    document.getElementById("auth").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    loadUserData();
+  } else {
+    console.log("⚠️ User logged out or session expired");
+    document.getElementById("auth").style.display = "block";
+    document.getElementById("dashboard").style.display = "none";
+  }
+});
+</script>
+
+</body>
+</html>
